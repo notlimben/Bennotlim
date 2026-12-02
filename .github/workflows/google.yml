@@ -1,20 +1,24 @@
 
-name: Build Best Logistics Android App
+name: Build Best Logistic Android App
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - master
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -22,25 +26,38 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+      - name: Extract Android project
+        run: |
+          mkdir app-src
+          unzip -q Best_Logistic_Android_Project_PlayStore_Starter.zip -d app-src
+          PACKAGE_JSON=$(find app-src -name package.json -print -quit)
+          if [ -z "$PACKAGE_JSON" ]; then
+            echo "package.json not found"
+            exit 1
+          fi
+          echo "APP_DIR=$(dirname "$PACKAGE_JSON")" >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        run: npm install
-
-      - name: Sync Android project
-        run: npx cap sync android
-
-      - name: Build Android App Bundle
         run: |
-          chmod +x android/gradlew
-          cd android
-          ./gradlew bundleRelease
+          cd "$APP_DIR"
+          npm install
 
-      - name: Upload Android App Bundle
+      - name: Prepare Android
+        run: |
+          cd "$APP_DIR"
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd "$APP_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Best-Logistics-Android-AAB
-          path: android/app/build/outputs/bundle/release/*.aab
+          name: Best-Logistic-APK
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
